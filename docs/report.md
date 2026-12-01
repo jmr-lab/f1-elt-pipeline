@@ -3,11 +3,12 @@
      tables: tbl_dataset_files, tbl_season_head, tbl_pit_stop_head,
              tbl_multi_winner_races, tbl_multi_winner_details,
              tbl_fractional_points_survey, tbl_fine_fraction_rows,
-             tbl_fastest_lap_shared_rows, tbl_ineligible_scorers,
-             tbl_ferrari_monaco_1956, tbl_unclassified_scorers,
-             tbl_team_nationality_head, tbl_driver_nat_corr_head,
-             tbl_team_nat_corr_head, tbl_f1summary_head,
-             tbl_f1seasonsummary_head, tbl_f1driversummary_head -->
+             tbl_fastest_lap_shared_rows, tbl_fastest_lap_enriched,
+             tbl_ineligible_scorers, tbl_ferrari_monaco_1956,
+             tbl_unclassified_scorers, tbl_team_nationality_head,
+             tbl_driver_nat_corr_head, tbl_team_nat_corr_head,
+             tbl_f1summary_head, tbl_f1seasonsummary_head,
+             tbl_f1driversummary_head -->
 # Data quality review {#analysis}
 
 ## Source {#sec-source}
@@ -362,13 +363,8 @@ the championship having no officially tracked fastest lap. The boundary can
 be located precisely in the data: fastest-lap coverage begins with the
 **{{ first_fastest_lap_season }}** season.
 
-The situation is therefore somewhat ironic: the very drivers who *jointly*
-set the fastest lap in 1954 cannot be recognised as such from the
-`fastest_lap_rank` column. Closing this gap is a candidate for the
-transformation work described in [the transformation chapter](#transformation):
-fastest-lap data for the earlier seasons could be integrated from an external
-source as part of the planned modifications, restoring complete coverage of
-this statistic across the championship's history.
+The situation is therefore somewhat ironic: the very drivers who *jointly* set the fastest lap in 1954 cannot be recognised as such from the `fastest_lap_rank` column. This gap has since been closed: an external lookup of fastest-lap achievers is integrated by the transformation described in [the transformation chapter](#transformation), so that the analytical schema recognises these drivers even though the raw export cannot
+([restoring fastest-lap coverage](#sec-fastest-lap-enrichment)).
 
 ### Ineligible drivers who scored points {#sec-ineligible-scorers}
 
@@ -562,8 +558,7 @@ schema (`formula1.db`) built with **dbt** on top of the raw `jolpica.db`:
    teams, correcting the retrojection problem identified in
    [the nationality section](#sec-nationality)
    ([season-scoped nationalities](#sec-nationality-corrections));
-3. the restoration of fastest-lap coverage for the seasons 1950–1957 from an
-   external source, closing the gap documented in
+3. the restoration of fastest-lap coverage across the championship's history, integrating an external lookup as a new is_fastest_lap attribute on roundentry and closing the gap documented in 
    [the absent fastest lap](#sec-absent-fastest-lap)
    ([restoring fastest-lap coverage](#sec-fastest-lap-enrichment)).
 
@@ -593,7 +588,7 @@ source tables map one-to-one to their analytical counterparts with no
 intermediate logic: they are renamed, stripped of `api_id`, and passed
 through. Second, the deviations from this pattern are few and concentrated —
 the nationality corrections feed two dedicated tables, the external
-fastest-lap source feeds the enriched results model, and the three
+fastest-lap source feeds the enriched `roundentry` model, and the three
 convenience views of [the convenience-views section](#sec-convenience-views)
 sit at the top of the graph. The transformation layer is intentionally thin, and
 it is expected to grow slowly: as new analytical views are added, the online
@@ -672,7 +667,7 @@ nationality built on `formula1.db` now describe the 1950 Alfa Romeo entries
 as Italian, at the cost of a single join and a documented, extendable
 correction mechanism.
 
-## Restoring fastest-lap coverage, 1950–1957 {#sec-fastest-lap-enrichment}
+## Restoring fastest-lap coverage {#sec-fastest-lap-enrichment}
 
 [The absent fastest lap](#sec-absent-fastest-lap) located a precise coverage
 boundary in the source: the `fastest_lap_rank` column is empty for every
@@ -685,24 +680,55 @@ pass-through philosophy of this chapter.
 
 However, unlike the other quirks of the data-quality chapter, this gap is a
 genuine *absence* of data rather than a period-accurate encoding, and the
-missing information is recoverable: an external dataset records the
-fastest-lap achievers for the seasons 1950–1957. As part of the imminent
-modifications to the pipeline, this external table will be joined onto the
-results model, populating `fastest_lap_rank` (and the related fastest-lap
-attributes) for the affected seasons. The enrichment is applied exclusively
-where the source is empty, so the original values from 1958 onwards remain
-untouched and traceable to Jolpica; provenance of the enriched values is
-recorded separately, in keeping with the audit practices of the pipeline.
+missing information is recoverable: an external, manually maintained dataset
+records the fastest-lap achiever of every championship race, covering the
+seasons 1950–2025. The transformation integrates this lookup — maintained as
+a dbt seed alongside the project's other static reference data — into the
+analytical schema.
 
-For the shared-award cases of [finer fractions](#sec-fine-fractions), the
-enrichment deliberately records the joint achievement as it stands in the
-historical record rather than electing a single fastest driver — consistent
-with the treatment of multi-winner races in
-[shared drives](#sec-shared-drives).
+Two details make the integration exact rather than approximate. First, the
+lookup's driver names are normalised to the Jolpica forms, so the join on
+forename and surname is unambiguous. Second, races are matched on season
+year and round number, and the entry is identified by its car number, so
+exactly one `roundentry` is flagged per fastest lap — including the twelve
+shared-drive races in which the same driver appears twice with distinct car
+numbers, such as Fangio at the 1950 Italian Grand Prix
+([shared drives](#sec-shared-drives)). Where a car number cannot be
+established, the join falls back to flagging every entry of that driver in
+the round.
 
-<!-- TODO: once the enrichment lands, add a verification extract here, e.g.
-     the 1954 British GP rows now showing fastest_lap_rank, mirroring the
-     absent-fastest-lap section. -->
+The enrichment materialises as a new `is_fastest_lap` attribute on the
+`roundentry` table of the analytical schema — `TRUE` for the entry that set
+the fastest lap, `NULL` otherwise. Because the model is rebuilt from scratch
+at each run, no pre-existing value can ever be overwritten, and Jolpica's
+own fastest-lap records remain traceable in the raw snapshot. A dbt test
+verifies the join's cardinality: the number of flagged entries per race must
+equal the number of lookup rows for that race, which both guarantees the
+one-entry-per-fastest-lap invariant and accommodates the jointly held
+fastest laps — such as the seven-way award of 1954 — which the lookup
+records as the historical record does
+([finer fractions](#sec-fine-fractions)).
+
+Because the lookup spans the entire championship, the enrichment closes more
+than the pre-1958 boundary documented in the data-quality chapter: Jolpica's
+own `fastest_lap_rank` coverage is also empty for the 1960s–1990s and
+partial for part of the 2000s, and the attribute restores uninterrupted
+coverage across all of these gaps while leaving the source values from
+1958 onwards untouched and traceable to Jolpica.
+
+In the Databricks mirror, the same enrichment is applied to the published
+`roundentry` table by an explicit column addition followed by a merge that
+fills only empty values — the Jolpica-populated cells are never rewritten.
+The version-controlled SQLite raw snapshot, by contrast, is never modified:
+the distinction between the immutable raw snapshot and the enriched
+analytical surfaces is the same one drawn throughout this chapter.
+
+The verification extract below mirrors
+[the absent-fastest-lap section](#sec-absent-fastest-lap): the same rows of
+the 1954 British Grand Prix, now carrying the recognition that the raw
+export could not provide.
+
+{{ tbl_fastest_lap_enriched }}
 
 With this change, fastest-lap coverage becomes complete across the entire
 championship history, and the "absent fastest lap" ceases to be a limitation
@@ -849,7 +875,7 @@ whose structure is shown below. The raw tables appear in the schema largely
 unchanged, grouped by domain; the additions described in
 [season-scoped nationalities](#sec-nationality-corrections) are visible as
 the two `*_nationality_corrections` tables together with the `countries`
-lookup, and the season-scoped `season_driver` and `season_team` associations.
+lookup, and the season-scoped `season_driver` and `season_team` associations; the `roundentry` table additionally carries the `is_fastest_lap` attribute restored from the external fastest-lap lookup ([restoring fastest-lap coverage](#sec-fastest-lap-enrichment)).
 
 ![Entity-relationship diagram of the analytical database formula1.db after transformation](img/formula1_erd.png)
 *Entity-relationship diagram of the analytical database `formula1.db`

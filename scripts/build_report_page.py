@@ -317,6 +317,34 @@ def build_queries() -> dict:
             WHERE ABS((rf.points - CAST(rf.points AS INTEGER)) - 1.0/7.0) < 0.01
             ORDER BY rf.circuit, rf.position""", "table"),
 
+        # -- Fastest-lap enrichment, 1954 British GP ---------------------------
+        # Mirror of tbl_fastest_lap_shared_rows against the ANALYTICAL db:
+        # same seven rows (fractional part ~1/7), but now carrying the
+        # is_fastest_lap flag restored from the external lookup — while the
+        # source's fastest_lap_rank column remains empty for these rows.
+        # Runs on 'ana' because is_fastest_lap exists only in formula1.db;
+        # the raw snapshot is never modified.
+        "tbl_fastest_lap_enriched": (
+            "ana", """
+            SELECT sn.year, rnd.name AS circuit,
+                   TRIM(COALESCE(d.forename, '') || ' ' ||
+                        COALESCE(d.surname, '')) AS driver,
+                   t.name AS team,
+                   se.position, se.points,
+                   se.fastest_lap_rank,
+                   CASE WHEN re.is_fastest_lap THEN 'yes' END AS is_fastest_lap
+            FROM session_entry se
+            JOIN session ses         ON ses.id = se.session_id
+            LEFT JOIN roundentry re  ON re.id = se.round_entry_id
+            LEFT JOIN team_driver td ON td.id = re.team_driver_id
+            LEFT JOIN team t         ON t.id = td.team_id
+            LEFT JOIN driver d       ON d.id = td.driver_id
+            LEFT JOIN round rnd      ON rnd.id = re.round_id
+            LEFT JOIN season sn      ON sn.id = rnd.season_id
+            WHERE ses.type = 'R'
+              AND ABS((se.points - CAST(se.points AS INTEGER)) - 1.0/7.0) < 0.01
+            ORDER BY rnd.name, se.position""", "table"),
+      
         # Fastest-lap coverage boundary (expected: 1958)
         "first_fastest_lap_season": (
             "raw",

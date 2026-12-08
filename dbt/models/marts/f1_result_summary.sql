@@ -99,7 +99,9 @@ SELECT
         '-50.png'                               AS driverImage,
     'images/flags/icons8-' ||
         replace(lower(COALESCE(tn.country, 'unknown')), ' ', '-') ||
-        '-50.png'                               AS constructorImage
+        '-50.png'                               AS constructorImage,
+    se.is_classified                            AS is_classified,
+    se.is_eligible_for_points                   AS is_eligible_for_points
 FROM {{ ref('session_entry') }} se
 INNER JOIN {{ ref('session') }} sess
     ON se.session_id = sess.id

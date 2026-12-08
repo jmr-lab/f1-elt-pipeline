@@ -88,6 +88,7 @@ SELECT
     sn.year                                     AS year,
     rnd.number                                  AS round,
     rnd.name                                    AS circuit,
+    re.car_number                               AS car_number,
     d.forename || ' ' || d.surname              AS driverName,
     sn.year - CAST(strftime('%Y', d.date_of_birth) AS INTEGER)
                                                 AS driverAge,

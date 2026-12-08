@@ -73,6 +73,7 @@ SELECT
     se.points                                   AS points,
     se.laps_completed                           AS laps,
     se.fastest_lap_rank                         AS "rank",
+    re.is_fastest_lap                           AS is_fastest_lap,
     CASE
         -- Equivalent of the original RLIKE '^\+[0-9]+ Lap$':
         -- a leading '+', a space, and a positive integer before ' Lap'.

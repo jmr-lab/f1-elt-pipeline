@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#f8f9fa">
+  <title>Jolpica Dashboard · Formula 1 Data Project</title>
+  <link rel="icon" type="image/png" href="favicon.png">
+  <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/css/bootstrap.min.css"
+        rel="stylesheet"
+        integrity="sha384-sRIl4kxILFvY47J16cr9ZwB07vP4J8+LH7qKQnuqkuIAvNWLzeN8tE5YBujZqJLB"
+        crossorigin="anonymous">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
+  <style>
+    body { background: #f4f6f9; }
+    .hero { background: linear-gradient(135deg, #15151e, #e10600); color: white; }
+    .kpi-value { font-size: 2rem; font-weight: 700; color: #15151e; line-height: 1.1; }
+    .section-label {
+      text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
+      font-size: 0.8rem; color: #6c757d;
+      border-bottom: 1px solid #dee2e6;
+      padding-bottom: 0.35rem; margin-bottom: 1.25rem; margin-top: 3rem;
+    }
+  </style>
+</head>
+<body>
+  <header class="hero py-4">
+    <div class="container py-2">
+      <span class="badge text-bg-light text-dark mb-3">Formula 1 Data Project</span>
+      <h1 class="display-6 fw-bold">Jolpica Dashboard</h1>
+      <p class="lead mb-0">Exploration and quality checks over the raw Jolpica F1 dataset.</p>
+    </div>
+  </header>
+
+  <main class="container py-4">
+    <p id="snapshot" class="small text-secondary fst-italic"></p>
+    <div class="row g-3" id="kpis"></div>
+    <div id="sections"></div>
+
+    <footer class="text-center text-secondary small mt-5">
+      <a href="https://github.com/jmr-lab/f1-elt-pipeline" target="_blank" rel="noopener noreferrer">
+        github.com/jmr-lab/f1-elt-pipeline
+      </a> &middot; Formula 1 Data Project
+    </footer>
+  </main>
+
+  <script>
+    const F1_RED = '#e10600';
+
+    // Which datasets get a chart, and how to draw it
+    const CHARTS = {
+      row_counts:               { type: 'bar',  indexAxis: 'y', x: 'table_name', y: 'row_count', yTitle: 'Rows' },
+      fastest_lap_coverage:     { type: 'line', x: 'year', y: 'coverage_pct', yTitle: 'Coverage (%)' },
+      avg_cars_per_season:      { type: 'line', x: 'year', y: 'avg_cars', yTitle: 'Avg cars per team' },
+      fastest_laps_transformed: { type: 'line', x: 'year', y: 'fastest_laps_identified', yTitle: 'Fastest laps identified' },
+    };
+
+    function cell(v) { return v === null || v === undefined ? '' : String(v); }
+
+    function buildTable(rows) {
+      const cols = rows.length ? Object.keys(rows[0]) : [];
+      const thead = document.createElement('thead');
+      const hr = document.createElement('tr');
+      cols.forEach(c => {
+        const th = document.createElement('th');
+        th.setAttribute('scope', 'col');
+        th.textContent = c;
+        hr.appendChild(th);
+      });
+      thead.appendChild(hr);
+
+      const tbody = document.createElement('tbody');
+      rows.forEach(r => {
+        const tr = document.createElement('tr');
+        cols.forEach(c => {
+          const td = document.createElement('td');
+          td.textContent = cell(r[c]);
+          tr.appendChild(td);
+        });
+        tbody.appendChild(tr);
+      });
+
+      const table = document.createElement('table');
+      table.className = 'table table-hover table-striped align-middle small';
+      table.append(thead, tbody);
+      return { table, tbody };
+    }
+
+    function renderItem(container, item, index) {
+      const card = document.createElement('section');
+      card.className = 'card resource-card h-100 border-0 shadow-sm mb-4';
+      const body = document.createElement('div');
+      body.className = 'card-body p-4';
+      card.appendChild(body);
+
+      const h = document.createElement('h2');
+      h.className = 'h5 card-title mb-3';
+      h.textContent = item.title;
+      body.appendChild(h);
+
+      const status = document.createElement('p');
+      status.className = 'text-secondary small mb-2';
+      status.textContent = 'Loading…';
+      body.appendChild(status);
+
+      fetch('data/' + item.key + '.json')
+        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(rows => {
+          status.textContent = rows.length + ' rows · exported by the latest pipeline run';
+
+          const cfg = CHARTS[item.key];
+          if (cfg && rows.length) {
+            const canvas = document.createElement('canvas');
+            canvas.height = 220;
+            body.appendChild(canvas);
+            new Chart(canvas, {
+              type: cfg.type,
+              data: {
+                labels: rows.map(r => String(r[cfg.x])),
+                datasets: [{
+                  label: cfg.yTitle,
+                  data: rows.map(r => Number(r[cfg.y])),
+                  borderColor: F1_RED,
+                  backgroundColor: cfg.type === 'bar' ? F1_RED : 'rgba(225, 6, 0, 0.1)',
+                  borderWidth: 2,
+                  pointRadius: 2,
+                  tension: 0.25,
+                  fill: cfg.type !== 'bar'
+                }]
+              },
+              options: {
+                indexAxis: cfg.indexAxis || 'x',
+                responsive: true,
+                maintainAspectRatio: true,
+                plugins: { legend: { display: false } },
+                scales: { y: { beginAtZero: true } }
+              }
+            });
+          }
+
+          if (rows.length > 15) {
+            const input = document.createElement('input');
+            input.className = 'form-control form-control-sm mb-2';
+            input.placeholder = 'Search this table…';
+            body.appendChild(input);
+            input.addEventListener('input', () => {
+              const q = input.value.toLowerCase();
+              body.querySelectorAll('tbody tr').forEach(tr => {
+                tr.style.display = tr.textContent.toLowerCase().includes(q) ? '' : 'none';
+              });
+            });
+          }
+
+          const wrapper = document.createElement('div');
+          wrapper.className = 'table-responsive';
+          const { table } = buildTable(rows);
+          wrapper.appendChild(table);
+          body.appendChild(wrapper);
+        })
+        .catch(() => { status.textContent = 'Failed to load ' + item.key + '.json'; });
+
+      container.appendChild(card);
+    }
+
+    fetch('data/_meta.json')
+      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(meta => {
+        document.getElementById('snapshot').textContent =
+          'Data snapshot: exported from the Databricks warehouse on ' + meta.snapshot;
+
+        const kpis = document.getElementById('kpis');
+        meta.kpis.forEach(k => {
+          const col = document.createElement('div');
+          col.className = 'col-6 col-lg-3';
+          col.innerHTML =
+            '<div class="card border-0 shadow-sm h-100 text-center p-3">' +
+            '<div class="kpi-value"></div>' +
+            '<div class="small text-secondary mt-1"></div></div>';
+          col.querySelector('.kpi-value').textContent = k.value;
+          col.querySelector('.small').textContent = k.caption;
+          kpis.appendChild(col);
+        });
+
+        const sections = document.getElementById('sections');
+        meta.sections.forEach(section => {
+          const label = document.createElement('div');
+          label.className = 'section-label';
+          label.textContent = section.name;
+          sections.appendChild(label);
+          section.items.forEach((item, i) => renderItem(sections, item, i));
+        });
+      })
+      .catch(e => console.error('Could not load _meta.json', e));
+  </script>
+</body>
+</html>

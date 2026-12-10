@@ -13,13 +13,42 @@
   <script src="https://cdn.jsdelivr.net/npm/chart.js@4"></script>
   <style>
     body { background: #f4f6f9; }
-    .hero { background: linear-gradient(135deg, #15151e, #e10600); color: white; }
-    .kpi-value { font-size: 2rem; font-weight: 700; color: #15151e; line-height: 1.1; }
+
+    .hero {
+      background: linear-gradient(135deg, #15151e, #e10600);
+      color: white;
+    }
+
+    .kpi-value {
+      font-size: 2rem;
+      font-weight: 700;
+      color: #15151e;
+      line-height: 1.1;
+    }
+
     .section-label {
-      text-transform: uppercase; letter-spacing: 0.08em; font-weight: 600;
-      font-size: 0.8rem; color: #6c757d;
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      font-weight: 600;
+      font-size: 0.8rem;
+      color: #6c757d;
       border-bottom: 1px solid #dee2e6;
-      padding-bottom: 0.35rem; margin-bottom: 1.25rem; margin-top: 3rem;
+      padding-bottom: 0.35rem;
+      margin-bottom: 1.25rem;
+      margin-top: 3rem;
+    }
+
+    .data-table-wrapper {
+      max-width: 100%;
+      overflow-y: auto;
+      border: 1px solid #dee2e6;
+      border-radius: 0.375rem;
+    }
+
+    .table.data-table thead th {
+      position: sticky;
+      top: 0;
+      z-index: 1;
     }
   </style>
 </head>
@@ -49,9 +78,9 @@
 
     // Which datasets get a chart, and how to draw it
     const CHARTS = {
-      row_counts:               { type: 'bar',  indexAxis: 'y', x: 'table_name', y: 'row_count', yTitle: 'Rows' },
-      fastest_lap_coverage:     { type: 'line', x: 'year', y: 'coverage_pct', yTitle: 'Coverage (%)' },
-      avg_cars_per_season:      { type: 'line', x: 'year', y: 'avg_cars', yTitle: 'Avg cars per team' },
+      row_counts:                { type: 'bar',  indexAxis: 'y', x: 'table_name', y: 'row_count', yTitle: 'Rows' },
+      fastest_lap_coverage:      { type: 'line', x: 'year', y: 'coverage_pct', yTitle: 'Coverage (%)' },
+      avg_cars_per_season:       { type: 'line', x: 'year', y: 'avg_cars', yTitle: 'Avg cars per team' },
       fastest_laps_transformed: { type: 'line', x: 'year', y: 'fastest_laps_identified', yTitle: 'Fastest laps identified' },
     };
 
@@ -59,8 +88,10 @@
 
     function buildTable(rows) {
       const cols = rows.length ? Object.keys(rows[0]) : [];
+
       const thead = document.createElement('thead');
       const hr = document.createElement('tr');
+      hr.className = 'table-dark';
       cols.forEach(c => {
         const th = document.createElement('th');
         th.setAttribute('scope', 'col');
@@ -81,12 +112,12 @@
       });
 
       const table = document.createElement('table');
-      table.className = 'table table-hover table-striped align-middle small';
+      table.className = 'table table-hover table-striped table-bordered align-middle small data-table';
       table.append(thead, tbody);
       return { table, tbody };
     }
 
-    function renderItem(container, item, index) {
+    function renderItem(container, item) {
       const card = document.createElement('section');
       card.className = 'card resource-card h-100 border-0 shadow-sm mb-4';
       const body = document.createElement('div');
@@ -104,10 +135,11 @@
       body.appendChild(status);
 
       fetch('data/' + item.key + '.json')
-        .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+        .then(r => { if (!r.ok) throw new Error('HTTP ' + r.status); return r.json(); })
         .then(rows => {
           status.textContent = rows.length + ' rows · exported by the latest pipeline run';
 
+          // Chart for the numeric series
           const cfg = CHARTS[item.key];
           if (cfg && rows.length) {
             const canvas = document.createElement('canvas');
@@ -138,6 +170,7 @@
             });
           }
 
+          // Search box for bigger tables
           if (rows.length > 15) {
             const input = document.createElement('input');
             input.className = 'form-control form-control-sm mb-2';
@@ -151,19 +184,31 @@
             });
           }
 
-          const wrapper = document.createElement('div');
-          wrapper.className = 'table-responsive';
+          // Table: horizontal scroll (responsive) + vertical scroll (data-table-wrapper)
+          const responsive = document.createElement('div');
+          responsive.className = 'table-responsive';
+          const scrollable = document.createElement('div');
+          scrollable.className = 'data-table-wrapper';
           const { table } = buildTable(rows);
-          wrapper.appendChild(table);
-          body.appendChild(wrapper);
+          scrollable.appendChild(table);
+          responsive.appendChild(scrollable);
+          body.appendChild(responsive);
+
+          // Cap the visible height at ~10 rows; scroll for the rest
+          const rowEls = table.querySelectorAll('tbody tr');
+          if (rowEls.length > 10) {
+            let visibleHeight = table.querySelector('thead').offsetHeight;
+            for (let i = 0; i < 10; i++) visibleHeight += rowEls[i].offsetHeight;
+            scrollable.style.maxHeight = (visibleHeight + 2) + 'px';
+          }
         })
-        .catch(() => { status.textContent = 'Failed to load ' + item.key + '.json'; });
+        .catch(err => { status.textContent = 'Failed to load ' + item.key + '.json — ' + err.message; });
 
       container.appendChild(card);
     }
 
     fetch('data/_meta.json')
-      .then(r => { if (!r.ok) throw new Error(r.status); return r.json(); })
+      .then(r => { if (!r.ok) throw new Error('_meta.json: HTTP ' + r.status); return r.json(); })
       .then(meta => {
         document.getElementById('snapshot').textContent =
           'Data snapshot: exported from the Databricks warehouse on ' + meta.snapshot;
@@ -187,10 +232,17 @@
           label.className = 'section-label';
           label.textContent = section.name;
           sections.appendChild(label);
-          section.items.forEach((item, i) => renderItem(sections, item, i));
+          section.items.forEach(item => renderItem(sections, item));
         });
       })
-      .catch(e => console.error('Could not load _meta.json', e));
+      .catch(e => {
+        const sections = document.getElementById('sections');
+        const alert = document.createElement('div');
+        alert.className = 'alert alert-warning mt-4';
+        alert.textContent = 'Could not load the dashboard data: ' + e.message +
+          '. The data files are generated by the pipeline run — check the Actions log.';
+        sections.appendChild(alert);
+      });
   </script>
 </body>
 </html>

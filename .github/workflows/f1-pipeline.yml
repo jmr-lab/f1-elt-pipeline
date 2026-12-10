@@ -443,10 +443,41 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  get_data:
+    name: Fetch Data
+    needs: [publish_databricks]
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install dependencies
+        run: pip install "databricks-sql-connector>=3.0"
+
+      - name: Fetch dashboard data from Databricks
+        env:
+          DATABRICKS_SERVER_HOSTNAME: ${{ secrets.DATABRICKS_SERVER_HOSTNAME }}
+          DATABRICKS_HTTP_PATH: ${{ secrets.DATABRICKS_HTTP_PATH }}
+          DATABRICKS_TOKEN: ${{ secrets.DATABRICKS_TOKEN }}
+          DATABRICKS_CATALOG: ${{ vars.DATABRICKS_CATALOG }}
+        run: python src/05-fetch-data.py
+
+      - name: Upload data artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: databricks-data
+          path: site/data/
+          if-no-files-found: error
+          retention-days: 7
+
   deploy_docs:
     runs-on: ubuntu-latest
     name: Deploy Documentation and Dashboard
-    needs: [transform, get_dashboard]
+    needs: [transform, get_dashboard, get_data]
 
     permissions:
       contents: read
@@ -488,9 +519,10 @@ jobs:
         run: python scripts/build_report_page.py                  # NEW: site/report.html from docs/report.md
 
       - name: Copy landing page, favicon and figures
-        run: |                                                    # NEW: figures for the report
+        run: |
           mkdir -p site
           cp pages/index.html site/index.html
+          cp pages/data.html site/data.html
           cp pages/favicon.png site/favicon.png
           cp -r images site/img
 

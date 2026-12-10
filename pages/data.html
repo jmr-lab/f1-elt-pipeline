@@ -38,6 +38,12 @@
       margin-top: 3rem;
     }
 
+    .chart-box {
+      max-width: 680px;
+      height: 280px;
+      margin-bottom: 1rem;
+    }
+
     .data-table-wrapper {
       max-width: 100%;
       overflow-y: auto;
@@ -78,7 +84,7 @@
 
     // Which datasets get a chart, and how to draw it
     const CHARTS = {
-      row_counts:                { type: 'bar',  indexAxis: 'y', x: 'table_name', y: 'row_count', yTitle: 'Rows' },
+      row_counts:                { type: 'bar',  indexAxis: 'y', x: 'table_name', y: 'row_count', yTitle: 'Rows', height: 360 },
       fastest_lap_coverage:      { type: 'line', x: 'year', y: 'coverage_pct', yTitle: 'Coverage (%)' },
       avg_cars_per_season:       { type: 'line', x: 'year', y: 'avg_cars', yTitle: 'Avg cars per team' },
       fastest_laps_transformed: { type: 'line', x: 'year', y: 'fastest_laps_identified', yTitle: 'Fastest laps identified' },
@@ -142,9 +148,12 @@
           // Chart for the numeric series
           const cfg = CHARTS[item.key];
           if (cfg && rows.length) {
+            const chartBox = document.createElement('div');
+            chartBox.className = 'chart-box';
+            if (cfg.height) chartBox.style.height = cfg.height + 'px';
             const canvas = document.createElement('canvas');
-            canvas.height = 220;
-            body.appendChild(canvas);
+            chartBox.appendChild(canvas);
+            body.appendChild(chartBox);
             new Chart(canvas, {
               type: cfg.type,
               data: {
@@ -163,7 +172,7 @@
               options: {
                 indexAxis: cfg.indexAxis || 'x',
                 responsive: true,
-                maintainAspectRatio: true,
+                maintainAspectRatio: false,
                 plugins: { legend: { display: false } },
                 scales: { y: { beginAtZero: true } }
               }

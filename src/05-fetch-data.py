@@ -343,7 +343,7 @@ def main():
 
         # --- KPI header ---
         totals = fetch_all(
-            f"SELECT SUM(cnt) AS total_rows, COUNT(*) AS n_tables FROM ({ROW_COUNT_UNION}) t"
+            f"SELECT SUM(row_count) AS total_rows, COUNT(*) AS n_tables FROM ({ROW_COUNT_UNION}) t"
         )[0]
         seasons = fetch_all(
             f"SELECT MIN(year) AS first_season, MAX(year) AS latest_season, "

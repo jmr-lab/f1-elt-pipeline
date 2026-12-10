@@ -456,7 +456,7 @@ jobs:
           python-version: '3.12'
 
       - name: Install dependencies
-        run: pip install "databricks-sql-connector>=3.0"
+        run: pip install "databricks-sql-connector[pyarrow]>=3.0"
 
       - name: Fetch dashboard data from Databricks
         env:

@@ -171,8 +171,15 @@ BASE_TEMPLATE = """<!doctype html>
 <body data-bs-spy="scroll" data-bs-target="#toc-nav" tabindex="0">
 {HEADER}
   <main class="container py-5">
-    <!-- NEW: two-column row — article + sticky "On this page" nav -->
+    <!-- NEW: two-column row — sticky "On this page" nav on the LEFT,
+         article on the right (nav hidden below lg) -->
     <div class="row g-5">
+      <div class="col-lg-3 d-none d-lg-block">
+        <nav id="toc-nav" class="nav flex-column">
+          <p class="fw-semibold text-secondary small text-uppercase mb-2">On this page</p>
+{TOC}
+        </nav>
+      </div>
       <div class="col-lg-9">
 <article>
 <div class="breadcrumb-nav">
@@ -188,12 +195,6 @@ BASE_TEMPLATE = """<!doctype html>
   <a href="index.html" class="btn btn-outline-secondary">&larr; Back to home</a>
 </div>
 </article>
-      </div>
-      <div class="col-lg-3 d-none d-lg-block">
-        <nav id="toc-nav" class="nav flex-column">
-          <p class="fw-semibold text-secondary small text-uppercase mb-2">On this page</p>
-{TOC}
-        </nav>
       </div>
     </div>
   </main>

@@ -121,6 +121,13 @@ BASE_TEMPLATE = """<!doctype html>
     }
     figure { margin: 2rem 0; }
 
+    /* Breathing room around headings inside the article */
+    article h1 { margin-top: 3.5rem; margin-bottom: 1.5rem; }
+    article h2 { margin-top: 3rem;   margin-bottom: 1.25rem; }
+    article h3 { margin-top: 2.25rem; margin-bottom: 1rem; }
+    article > :first-child,
+    article h1:first-child { margin-top: 0; }  /* no gap above the opening h1 */
+
     /* --- NEW: Scrollspy sidebar --- */
     h2[id], h3[id] { scroll-margin-top: 2rem; }  /* anchor jumps land nicely */
     #toc-nav {

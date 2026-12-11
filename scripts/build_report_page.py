@@ -121,6 +121,26 @@ BASE_TEMPLATE = """<!doctype html>
     }
     figure { margin: 2rem 0; }
 
+    /* --- NEW: Scrollspy sidebar --- */
+    h2[id], h3[id] { scroll-margin-top: 2rem; }  /* anchor jumps land nicely */
+    #toc-nav {
+      position: sticky;
+      top: 2rem;
+    }
+    #toc-nav .nav-link {
+      color: #6c757d;
+      font-size: 0.875rem;
+      padding: 0.2rem 0.5rem;
+      border-radius: 0.25rem;
+    }
+    #toc-nav .nav-link.active,
+    #toc-nav .nav-link:focus-visible {
+      color: #e10600;                            /* matches the hero gradient */
+      background: rgba(225, 6, 0, 0.08);
+      font-weight: 600;
+    }
+    /* --- end NEW --- */
+
     #scrollToTop {
       position: fixed;
       bottom: 2rem;
@@ -147,9 +167,13 @@ BASE_TEMPLATE = """<!doctype html>
     }
   </style>
 </head>
-<body>
+<!-- NEW: data-bs-spy / data-bs-target activate Bootstrap ScrollSpy -->
+<body data-bs-spy="scroll" data-bs-target="#toc-nav" tabindex="0">
 {HEADER}
   <main class="container py-5">
+    <!-- NEW: two-column row — article + sticky "On this page" nav -->
+    <div class="row g-5">
+      <div class="col-lg-9">
 <article>
 <div class="breadcrumb-nav">
   <nav aria-label="breadcrumb">
@@ -164,6 +188,14 @@ BASE_TEMPLATE = """<!doctype html>
   <a href="index.html" class="btn btn-outline-secondary">&larr; Back to home</a>
 </div>
 </article>
+      </div>
+      <div class="col-lg-3 d-none d-lg-block">
+        <nav id="toc-nav" class="nav flex-column">
+          <p class="fw-semibold text-secondary small text-uppercase mb-2">On this page</p>
+{TOC}
+        </nav>
+      </div>
+    </div>
   </main>
 
 <button id="scrollToTop" type="button"
@@ -189,6 +221,13 @@ BASE_TEMPLATE = """<!doctype html>
       toggle();
     })();
   </script>
+
+  <!-- NEW: Bootstrap JS bundle (needed for ScrollSpy).
+       NOTE: no integrity attribute — copy the official SRI hash for
+       bootstrap@5.3.8 bootstrap.bundle.min.js from getbootstrap.com. -->
+  <script
+    src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.8/dist/js/bootstrap.bundle.min.js"
+    crossorigin="anonymous"></script>
 </body>
 </html>
 """.replace("{HEADER}", HEADER_HTML)
@@ -508,6 +547,29 @@ def promote_figures(html: str) -> str:
         return f'<figure>{img}<figcaption>{caption}</figcaption></figure>'
     return FIGURE_RE.sub(wrap, html)
 
+# --- NEW: Scrollspy table of contents ---------------------------------------
+
+# H2/H3 headings in the rendered markdown (ids come from toc/attr_list —
+# i.e. the {#sec-...} anchors authored in report.md).
+HEADING_RE = re.compile(
+    r'<h([23])[^>]*\bid="([^"]+)"[^>]*>(.*?)</h\1>', re.DOTALL)
+
+def build_toc_nav(html: str) -> str:
+    """
+    Build the sidebar nav for Bootstrap ScrollSpy from the rendered
+    headings. ScrollSpy moves `.active` between the `.nav-link` anchors
+    as the reader scrolls, so the nav and the page can never drift apart.
+    """
+    links = []
+    for m in HEADING_RE.finditer(html):
+        level, hid, text = m.group(1), m.group(2), m.group(3)
+        text = re.sub(r"<[^>]+>", "", text).strip()
+        indent = "" if level == "2" else " ps-3"
+        links.append(f'<a class="nav-link{indent}" href="#{hid}">{text}</a>')
+    return "\n".join(links)
+
+# --- end NEW -----------------------------------------------------------------
+
 def list_tables(con: sqlite3.Connection) -> list[str]:
     """All user tables, skipping SQLite internals (mirrors the R filter)."""
     rows = con.execute(
@@ -622,7 +684,16 @@ def render(source_path: str, output_path: str, ctx: dict) -> None:
     body = decorate_static_tables(body)
     body = promote_figures(body)
 
+    # --- NEW: sidebar nav for ScrollSpy, generated from the rendered HTML ---
+    toc = build_toc_nav(body)
+    if not toc:
+        print("WARNING: no h2/h3 heading ids found — scrollspy nav is empty")
+    # --- end NEW ---
+
+    # NB: {TOC} / {content} are injected with .replace(), never .format(),
+    # so the literal braces in the template's CSS and the SVG stay safe.
     html = BASE_TEMPLATE.replace("{content}", body)
+    html = html.replace("{TOC}", toc)
     Path(output_path).parent.mkdir(parents=True, exist_ok=True)
     Path(output_path).write_text(html, encoding="utf-8")
     print(f"Generated: {output_path}")

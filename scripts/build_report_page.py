@@ -121,9 +121,9 @@ BASE_TEMPLATE = """<!doctype html>
     }
     figure { margin: 2rem 0; }
 
-    /* Breathing room around headings inside the article */
-    article h1 { margin-top: 3.5rem; margin-bottom: 1.5rem; }
-    article h2 { margin-top: 3rem;   margin-bottom: 1.25rem; }
+    /* --- NEW: Breathing room around headings inside the article --- */
+    article h1 { margin-top: 3.5rem;   margin-bottom: 1.5rem; }
+    article h2 { margin-top: 3rem;    margin-bottom: 1.25rem; }
     article h3 { margin-top: 2.25rem; margin-bottom: 1rem; }
     article > :first-child,
     article h1:first-child { margin-top: 0; }  /* no gap above the opening h1 */
@@ -391,7 +391,7 @@ def build_queries() -> dict:
             WHERE ses.type = 'R'
               AND ABS((se.points - CAST(se.points AS INTEGER)) - 1.0/7.0) < 0.01
             ORDER BY rnd.name, se.position""", "table"),
-      
+
         # Fastest-lap coverage boundary (expected: 1958)
         "first_fastest_lap_season": (
             "raw",
@@ -458,7 +458,7 @@ def build_queries() -> dict:
               WHERE car_number IS NOT NULL
               GROUP BY year, round_id, team
             )""", "scalar"),
-      
+
         # -- Classification / points correspondence -----------------------------
         # Fastest-lap bonus on retired cars; includes Moss, France 1959 (DQ).
         "tbl_unclassified_scorers": (
@@ -557,22 +557,25 @@ def promote_figures(html: str) -> str:
 
 # --- NEW: Scrollspy table of contents ---------------------------------------
 
-# H2/H3 headings in the rendered markdown (ids come from toc/attr_list —
-# i.e. the {#sec-...} anchors authored in report.md).
+# H1/H2/H3 headings in the rendered markdown (ids come from toc/attr_list —
+# i.e. the {#analysis} / {#transformation} chapter anchors and the
+# {#sec-...} section anchors authored in report.md).
 HEADING_RE = re.compile(
-    r'<h([23])[^>]*\bid="([^"]+)"[^>]*>(.*?)</h\1>', re.DOTALL)
+    r'<h([1-3])[^>]*\bid="([^"]+)"[^>]*>(.*?)</h\1>', re.DOTALL)
 
 def build_toc_nav(html: str) -> str:
     """
     Build the sidebar nav for Bootstrap ScrollSpy from the rendered
     headings. ScrollSpy moves `.active` between the `.nav-link` anchors
     as the reader scrolls, so the nav and the page can never drift apart.
+    Indentation: h1 flush, h2 `ps-2`, h3 `ps-4` — chapter / section /
+    subsection hierarchy readable at a glance.
     """
     links = []
     for m in HEADING_RE.finditer(html):
         level, hid, text = m.group(1), m.group(2), m.group(3)
         text = re.sub(r"<[^>]+>", "", text).strip()
-        indent = "" if level == "2" else " ps-3"
+        indent = {"1": "", "2": " ps-2", "3": " ps-4"}.get(level, "")
         links.append(f'<a class="nav-link{indent}" href="#{hid}">{text}</a>')
     return "\n".join(links)
 
@@ -695,7 +698,7 @@ def render(source_path: str, output_path: str, ctx: dict) -> None:
     # --- NEW: sidebar nav for ScrollSpy, generated from the rendered HTML ---
     toc = build_toc_nav(body)
     if not toc:
-        print("WARNING: no h2/h3 heading ids found — scrollspy nav is empty")
+        print("WARNING: no h1/h2/h3 heading ids found — scrollspy nav is empty")
     # --- end NEW ---
 
     # NB: {TOC} / {content} are injected with .replace(), never .format(),
